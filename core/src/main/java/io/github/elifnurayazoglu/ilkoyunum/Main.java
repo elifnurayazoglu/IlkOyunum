@@ -11,6 +11,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
+import com.badlogic.gdx.math.MathUtils;
 
 public class Main extends ApplicationAdapter {
     private SpriteBatch batch;
@@ -18,12 +19,19 @@ public class Main extends ApplicationAdapter {
     private float sure = 0;
     private float x = 80;
     private float y = 70, hizY = 0;
-    private float engelX = 640;
     private float arkaplanX = 0;
     private boolean bitti = false;
     private BitmapFont font;
-    private float[] paraX = {810, 980, 1150};
-    private float[] paraY = {90, 180, 90};
+    private final float MIN_BOSLUK = 350;
+    private final float MAX_BOSLUK = 600;
+    private final float PARA_OLASILIGI = 0.7f;
+    private float[] engelX = new float[4];
+    private float[] engelG = new float[4];
+    private float[] engelH = new float[4];
+    private float[] paraX = new float[12];
+    private float[] paraY = new float[12];
+    private boolean[] paraVar = new boolean[12];
+    private int ziplamaSayisi = 0;
     private int para = 0;
     private boolean basladi = false;
     private Preferences kayit;
@@ -33,6 +41,7 @@ public class Main extends ApplicationAdapter {
     private boolean durdu = false;
     private ExtendViewport ekran;
     private Vector2 dokunma = new Vector2();
+    private float bittiSuresi = 0;
 
     @Override
     public void create() {
@@ -53,6 +62,7 @@ public class Main extends ApplicationAdapter {
         menuButonu = new Texture("mainmenu.png");
         ekran = new ExtendViewport(640, 480);
         ekran.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true); // Telefonda ilk açılışta ekranı oturtur
+        engelleriHazirla();
     }
 
     @Override
@@ -91,40 +101,63 @@ public class Main extends ApplicationAdapter {
                 float k = hiz / 200;
                 hiz = hiz + 6 * dt;
                 if (hiz > 400) hiz = 400;
+
+
                 // zıplama
                 boolean dokundu = Gdx.input.justTouched() && dokunma.y < 400;
-                if((Gdx.input.isKeyPressed(Input.Keys.UP) || (dokundu && dokunma.x >= orta)) && y ==70) hizY = 500 * k;
+                boolean ziplaBasildi = Gdx.input.isKeyJustPressed(Input.Keys.UP) || (dokundu && dokunma.x >= orta);
+                if (ziplaBasildi && ziplamaSayisi < 2) {
+                    hizY = 500 * k;
+                    ziplamaSayisi = ziplamaSayisi + 1;
+                }
                 if((Gdx.input.isKeyPressed(Input.Keys.DOWN) || (dokundu && dokunma.x < orta)) && y > 70) hizY = -700 * k;
                 hizY = hizY - 900 * k * k * dt;
                 y = y + hizY * dt;
                 if (y <= 70) {
                     y = 70;
                     hizY = 0;
+                    ziplamaSayisi = 0;
                 }
 
                 // engel
-                engelX = engelX - hiz * dt;
-                if (engelX < -engel.getWidth()) engelX = engelX + 680;
                 arkaplanX = arkaplanX - hiz * dt;
-                if (arkaplanX <= -arkaplan.getWidth()) arkaplanX = arkaplanX + arkaplan.getWidth();
-
-                // çarpışma
-                Rectangle karakterKutu = new Rectangle(x, y, oyuncu.getWidth(), oyuncu.getHeight());
-                Rectangle engelKutu = new Rectangle(engelX, 70, engel.getWidth(), engel.getHeight());
-                if (karakterKutu.overlaps(engelKutu)) bitti = true;
-
-                for (int i = 0; i < paraX.length; i++) {
+                if(arkaplanX <= -arkaplan.getWidth()) arkaplanX = arkaplanX + arkaplan.getWidth();
+                Rectangle karekterKutu = new Rectangle(x + 10, y + 10, oyuncu.getWidth() - 20, oyuncu.getHeight() - 20);
+                for(int i =0; i<paraX.length; i++){
                     paraX[i] = paraX[i] - hiz * dt;
-                    Rectangle paraKutu = new Rectangle(paraX[i] - 10, paraY[i] - 10, 50, 50);
-                    if (karakterKutu.overlaps(paraKutu)) {
-                        para = para + 1;
-                        paraX[i] = paraX[i] + 680;
-                    }
-                    if (paraX[i] < -40) paraX[i] = paraX[i] + 680;
                 }
-            } else if (bitti && (Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.justTouched())) {
+                for (int i = 0; i < engelX.length; i++) {
+                    engelX[i] = engelX[i] - hiz * dt;
+                }
+
+                for (int i = 0; i < engelX.length; i++) {
+                    // ekrandan çıkan engeli en sona taşı
+                    if (engelX[i] + engelG[i] < 0) {
+                        float enSag = Math.max(Math.max(engelX[0], engelX[1]), Math.max(engelX[2], engelX[3]));
+                        float bosluk = MathUtils.random(MIN_BOSLUK, MAX_BOSLUK);
+                        engelKur(i, enSag + bosluk);
+                        paraKur(i, bosluk);
+                    }
+                    if (karekterKutu.overlaps(new Rectangle(engelX[i], 70, engelG[i], engelH[i]))) bitti = true;
+                }
+                for (int i = 0; i < paraX.length; i++) {
+                    if (paraVar[i] && karekterKutu.overlaps(new Rectangle(paraX[i] - 10, paraY[i] - 10, 50, 50))) {
+                        para = para + 1;
+                        paraVar[i] = false;
+                    }
+                }
+
+            } else if (bitti) {
                 // yeniden başla
-                menuyeDon();
+                bittiSuresi = bittiSuresi + dt ;
+                if(bittiSuresi > 0.5f) {
+                    if (Gdx.input.isKeyPressed(Input.Keys.ENTER)) {
+                        yenidenBasla();
+                    } else if (Gdx.input.justTouched() && dokunma.x >= orta - 100 && dokunma.x <= orta + 100) {
+                        if (dokunma.y >= 220 && dokunma.y <= 290) yenidenBasla();
+                        if (dokunma.y >= 130 && dokunma.y <= 200) menuyeDon();
+                    }
+                }
             }
 
             if (para > best) {
@@ -153,11 +186,11 @@ public class Main extends ApplicationAdapter {
             batch.draw(arkaplan, arkaplanX + arkaplan.getWidth(), 0);
             batch.draw(arkaplan, arkaplanX + 2 * arkaplan.getWidth(), 0);
             batch.draw(oyuncu, x, y);
-            batch.draw(engel, engelX, 70);
-            batch.draw(engel, engelX + 680, 70);
+            for (int i = 0; i < engelX.length; i++) {
+                batch.draw(engel, engelX[i], 70, engelG[i], engelH[i]);
+            }
             for (int i = 0; i < paraX.length; i++) {
-                batch.draw(paraResmi, paraX[i], paraY[i]);
-                batch.draw(paraResmi, paraX[i] + 680, paraY[i]);
+                if (paraVar[i]) batch.draw(paraResmi, paraX[i], paraY[i]);
             }
             font.setColor(0, 0, 0, 1);
             font.draw(batch, "Para: " + para + " TL", genislik - 140, 460);
@@ -167,6 +200,14 @@ public class Main extends ApplicationAdapter {
                 font.draw(batch, "PAUSED", orta - 45, 370);
                 batch.draw(devamButonu, orta - 100, 250);
                 batch.draw(menuButonu, orta -100, 150);
+            }
+
+            if(bitti){
+                font.draw(batch, "GAME OVER", orta - 70, 390);
+                font.draw(batch, "Para: " + para + " TL", orta - 55, 350);
+                font.draw(batch, "Best: " + best + " Tl", orta - 55, 320);
+                batch.draw(startButonu, orta - 100, 220);
+                batch.draw(menuButonu, orta -100, 130);
             }
         }
 
@@ -180,14 +221,54 @@ public class Main extends ApplicationAdapter {
     private void menuyeDon() {
         basladi = false;
         bitti = false;
-        engelX = 640;
         arkaplanX = 0;
         y = 70;
         hizY = 0;
         para = 0;
         hiz = 180;
-        paraX = new float[]{810, 980, 1150};
         durdu = false;
+        bittiSuresi=0;
+        engelleriHazirla();
+        ziplamaSayisi = 0;
+    }
+
+    private void engelleriHazirla() {
+        float konum = 700;
+        for (int i = 0; i < engelX.length; i++) {
+            float bosluk = MathUtils.random(MIN_BOSLUK, MAX_BOSLUK);
+            konum = konum + bosluk;
+            engelKur(i, konum);
+            paraKur(i, bosluk);
+        }
+    }
+
+    private void engelKur(int i, float yeniX) {
+        engelX[i] = yeniX;
+        int tip = MathUtils.random(2); // 0, 1 veya 2
+        if (tip == 0) { engelG[i] = 50;  engelH[i] = 50; } // normal
+        if (tip == 1) { engelG[i] = 40;  engelH[i] = 90; } // uzun
+        if (tip == 2) { engelG[i] = 100; engelH[i] = 35; } // geniş
+    }
+
+    private void paraKur(int i, float bosluk) {
+        for (int j = 0; j < 3; j++) {
+            int n = i * 3 + j;
+            paraVar[n] = MathUtils.randomBoolean(PARA_OLASILIGI); // her para için ayrı zar
+
+            if (j == 2) { // biri engelin üstünde
+                paraX[n] = engelX[i] + engelG[i] / 2 - 20;
+                paraY[n] = 70 + engelH[i] + MathUtils.random(20, 50);
+            } else { // ikisi engelden önceki boşlukta
+                float oran = (j == 0) ? 0.65f : 0.30f;
+                paraX[n] = engelX[i] - bosluk * oran + MathUtils.random(-20, 20);
+                paraY[n] = MathUtils.random(80, 180);
+            }
+        }
+    }
+
+    private void yenidenBasla(){
+        menuyeDon();
+        basladi = true;
     }
 
     @Override
