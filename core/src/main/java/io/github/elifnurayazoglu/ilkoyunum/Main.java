@@ -12,6 +12,8 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.audio.Music;
+import com.badlogic.gdx.audio.Sound;
 
 public class Main extends ApplicationAdapter {
     private SpriteBatch batch;
@@ -42,6 +44,8 @@ public class Main extends ApplicationAdapter {
     private ExtendViewport ekran;
     private Vector2 dokunma = new Vector2();
     private float bittiSuresi = 0;
+    private Sound ziplaSesi, paraSesi, yanmaSesi;
+    private Music muzik;
 
     @Override
     public void create() {
@@ -63,6 +67,12 @@ public class Main extends ApplicationAdapter {
         ekran = new ExtendViewport(640, 480);
         ekran.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true); // Telefonda ilk açılışta ekranı oturtur
         engelleriHazirla();
+        ziplaSesi = Gdx.audio.newSound(Gdx.files.internal("zipla_ha.wav"));
+        paraSesi = Gdx.audio.newSound(Gdx.files.internal("pickupCoin.wav"));
+        yanmaSesi = Gdx.audio.newSound(Gdx.files.internal("yanma.wav"));
+        muzik = Gdx.audio.newMusic(Gdx.files.internal("muzik.wav"));
+        muzik.setLooping(true);
+        muzik.setVolume(0.4f);
     }
 
     @Override
@@ -76,6 +86,11 @@ public class Main extends ApplicationAdapter {
         ekran.unproject(dokunma);
         float genislik = ekran.getWorldWidth();
         float orta  = genislik / 2;
+        if (sure > 3 && !durdu && !bitti) {
+            if (!muzik.isPlaying()) muzik.play();
+        } else {
+            muzik.pause();
+        }
         batch.begin();
 
         if (sure < 3) {
@@ -109,6 +124,7 @@ public class Main extends ApplicationAdapter {
                 if (ziplaBasildi && ziplamaSayisi < 2) {
                     hizY = 500 * k;
                     ziplamaSayisi = ziplamaSayisi + 1;
+                    ziplaSesi.play(0.8f);
                 }
                 if((Gdx.input.isKeyPressed(Input.Keys.DOWN) || (dokundu && dokunma.x < orta)) && y > 70) hizY = -700 * k;
                 hizY = hizY - 900 * k * k * dt;
@@ -138,11 +154,16 @@ public class Main extends ApplicationAdapter {
                         engelKur(i, enSag + bosluk);
                         paraKur(i, bosluk);
                     }
-                    if (karekterKutu.overlaps(new Rectangle(engelX[i], 70, engelG[i], engelH[i]))) bitti = true;
+                    if (karekterKutu.overlaps(new Rectangle(engelX[i], 70, engelG[i], engelH[i]))){
+                        bitti = true;
+                        yanmaSesi.play();
+                    }
                 }
+                Rectangle toplamaKutu = new Rectangle(x, y, oyuncu.getWidth(), oyuncu.getHeight());
                 for (int i = 0; i < paraX.length; i++) {
-                    if (paraVar[i] && karekterKutu.overlaps(new Rectangle(paraX[i] - 10, paraY[i] - 10, 50, 50))) {
+                    if (paraVar[i] && toplamaKutu.overlaps(new Rectangle(paraX[i] - 20, paraY[i] - 20, 70, 70))) {
                         para = para + 1;
+                        paraSesi.play(0.5f);
                         paraVar[i] = false;
                     }
                 }
@@ -257,7 +278,7 @@ public class Main extends ApplicationAdapter {
 
             if (j == 2) { // biri engelin üstünde
                 paraX[n] = engelX[i] + engelG[i] / 2 - 20;
-                paraY[n] = 70 + engelH[i] + MathUtils.random(20, 50);
+                paraY[n] = 70 + engelH[i] + MathUtils.random(50, 70);
             } else { // ikisi engelden önceki boşlukta
                 float oran = (j == 0) ? 0.65f : 0.30f;
                 paraX[n] = engelX[i] - bosluk * oran + MathUtils.random(-20, 20);
@@ -285,5 +306,9 @@ public class Main extends ApplicationAdapter {
         pauseButonu.dispose();
         devamButonu.dispose();
         menuButonu.dispose();
+        ziplaSesi.dispose();
+        paraSesi.dispose();
+        yanmaSesi.dispose();
+        muzik.dispose();
     }
 }
